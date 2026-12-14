@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Limpeza em Dia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f8a73">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f5f8f7;--card:#fff;--tx:#17302b;--mut:#6b7f7a;--pri:#0f8a73;--ok:#2e9d57;--bd:#dbe6e3}
+@media (prefers-color-scheme:dark){:root{--bg:#101a18;--card:#18261f;--tx:#e6f1ee;--mut:#8fa6a0;--pri:#2cc2a5;--ok:#4cc27b;--bd:#27403a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:0 auto;padding:16px}h1{font-size:22px;margin:4px 0 2px}h2{font-size:16px;margin:20px 0 8px}
+.logo{width:44px;height:44px;border-radius:22%;vertical-align:middle;margin-right:6px}
+.sub{color:var(--mut);font-size:14px;margin-bottom:12px}.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin-bottom:8px}
+button{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.g{background:transparent;color:var(--pri);border:1px solid var(--pri)}button.s{padding:6px 10px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 0 auto}
+.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}.tabs button.on{background:var(--pri);color:#fff}
+.tag{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--bd);color:var(--mut)}.tag.ok{background:var(--ok);color:#fff}
+img.f{width:100%;border-radius:10px;margin-top:8px;max-height:320px;object-fit:cover}
+#ban{position:sticky;top:8px;background:var(--pri);color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;display:none;z-index:5}
+</style></head><body><main id="app">Carregando…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb=supabase.createClient('https://zqxopkcmtoislysqpdgh.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxeG9wa2NtdG9pc2x5c3FwZGdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjA1ODEsImV4cCI6MjExMjQzNjU4MX0.Z-XQZiylbE1Hbj1o2iJ32gVLSTQxcbqfYxZXHz_HYdA');
+let me,prof,owner=false,tasks=[],rotinas=[],pessoas=[],avisos=[],urls={},names={},tab='hoje',amode='in',ch=null;
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toLocaleDateString('sv'),utc=d=>{const[a,b,c]=d.split('-').map(Number);return Date.UTC(a,b-1,c)};
+const DIAS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const quando=v=>new Date(v).toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const who=id=>id?(names[id]||'Funcionário'):'Todos';
+function ban(t){const b=$('#ban');if(b){b.textContent=t;b.style.display='block';setTimeout(()=>b.style.display='none',8000)}try{new Notification('Limpeza em Dia',{body:t})}catch(e){}}
+function applies(r,d){if(r.mode==='manual'||d<r.start)return false;const k=Math.round((utc(d)-utc(r.start))/864e5);
+  if(r.mode==='diario')return true;if(r.mode==='alterno')return k%2===0;
+  if(r.mode==='semana')return (r.days||[]).includes(new Date(utc(d)).getUTCDay());
+  if(r.mode==='padrao'&&r.pat?.length)return !!r.pat[k%r.pat.length];return false}
+async function boot(){
+  const{data:{session}}=await sb.auth.getSession();
+  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'){me=null;if(ch)sb.removeChannel(ch);ch=null;login()}});
+  if(session){me=session.user.id;await start()}else login()}
+function login(msg=''){app.innerHTML=`<h1><img class="logo" src="icon-192.png" alt=""> Limpeza em Dia</h1>
+<div class="tabs"><button class="${amode==='in'?'on':''}" onclick="amode='in';login()">Entrar</button><button class="${amode==='up'?'on':''}" onclick="amode='up';login()">Cadastrar</button></div>
+<div class="card">${amode==='up'?'<input id="nm" placeholder="Seu nome" maxlength="40">':''}<input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mín. 6)" autocomplete="${amode==='up'?'new':'current'}-password">
+<button onclick="auth()">${amode==='up'?'Criar conta':'Entrar'}</button><div class="sub" style="margin-top:8px">${esc(msg)}</div></div>`}
+async function auth(){const email=$('#em').value.trim(),password=$('#pw').value;if(!email||!password)return;
+  if(amode==='up'){const name=$('#nm').value.trim();if(!name)return login('Digite seu nome.');
+    const{data,error}=await sb.auth.signUp({email,password,options:{data:{name}}});if(error)return login(error.message);
+    if(!data.session)return login('Conta criada! Confirme pelo e-mail e depois entre.');me=data.user.id;await start()}
+  else{const{data,error}=await sb.auth.signInWithPassword({email,password});if(error)return login('E-mail ou senha incorretos.');me=data.user.id;await start()}}
+async function start(){
+  try{if(Notification.permission==='default')Notification.requestPermission()}catch(e){}
+  await load();
+  ch=sb.channel('x').on('postgres_changes',{event:'*',schema:'public'},p=>{
+    const r=p.new||{};if(!owner&&p.eventType==='INSERT'){
+      if(p.table==='avisos'&&(!r.to_user||r.to_user===me))ban('Aviso: '+r.text);
+      if(p.table==='tasks'&&!r.done&&(!r.to_user||r.to_user===me))ban('Nova tarefa: '+r.title)}
+    load()}).subscribe()}
+async function load(){
+  const[a,b,c,d]=await Promise.all([sb.from('profiles').select('*'),sb.from('tasks').select('*').order('created_at'),sb.from('rotinas').select('*'),sb.from('avisos').select('*').order('created_at',{ascending:false})]);
+  pessoas=a.data||[];pessoas.forEach(p=>names[p.id]=p.name);prof=pessoas.find(p=>p.id===me);owner=prof?.role==='dono';
+  tasks=b.data||[];rotinas=c.data||[];avisos=d.data||[];
+  const miss=tasks.map(t=>t.photo_path).filter(p=>p&&!urls[p]);
+  if(miss.length){const{data}=await sb.storage.from('fotos').createSignedUrls(miss,3600);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
+  render()}
+function hoje(){const d=today(),out=[];
+  tasks.filter(t=>!t.rid&&!t.done&&(!t.date||t.date<=d)).forEach(t=>out.push(t));
+  rotinas.filter(r=>applies(r,d)).forEach(r=>{const t=tasks.find(x=>x.rid===r.id&&x.date===d);
+    if(!t)out.push({virt:1,key:r.id,title:r.title,descr:r.descr,to_user:r.to_user,rid:r.id,date:d});else if(!t.done)out.push(t)});return out}
+function render(){
+  if(!prof){app.innerHTML='Carregando…';return}
+  const keep={t:$('#nt')?.value,d:$('#nd')?.value,a:$('#av')?.value};
+  const tabs=owner?[['hoje','Hoje'],['nova','Nova tarefa'],['rotinas','Rotinas'],['avisar','Avisar'],['feitas','Concluídas']]:[['hoje','Hoje'],['avisos','Avisos'],['feitas','Concluídas']];
+  let h=`<div id="ban"></div><h1><img class="logo" src="icon-192.png" alt=""> Limpeza em Dia</h1><div class="row sub"><span style="flex:1">${owner?'Painel do dono':'Olá, '+esc(prof.name)}</span><button class="s g" onclick="sb.auth.signOut()">Sair</button></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>`;
+  if(tab==='hoje'){const l=hoje();h+=`<h2>Hoje (${l.length})</h2>`+(l.map(card).join('')||'<p class="sub">Nada para hoje 🎉</p>')}
+  if(tab==='feitas')h+=tasks.filter(t=>t.done).sort((a,b)=>new Date(b.done_at)-new Date(a.done_at)).map(card).join('')||'<p class="sub">Ainda nada concluído.</p>';
+  if(tab==='nova'&&owner)h+=form();
+  if(tab==='rotinas'&&owner)h+=rotinas.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="sub">${esc(desc(r))} · Para: ${esc(who(r.to_user))}</div><div class="row">${r.mode==='manual'?`<button class="s" onclick="enviar('${r.id}')">Enviar hoje</button>`:''}<button class="s g" onclick="del('rotinas','${r.id}')">Excluir</button></div></div>`).join('')||'<p class="sub">Nenhuma rotina salva.</p>';
+  if(tab==='avisar'&&owner)h+=`<div class="card"><b>Enviar aviso</b><textarea id="av" rows="2" placeholder="Ex.: Hoje tem visita, caprichem na sala" maxlength="200"></textarea><select id="avto"><option value="">Para todos</option>${opts()}</select><button onclick="avisar()">Enviar aviso</button></div>`;
+  if(tab==='avisar'||tab==='avisos')h+=avisos.map(a=>`<div class="card"><div>${esc(a.text)}</div><div class="sub">${owner?'Para: '+esc(who(a.to_user))+' · ':''}${esc(quando(a.created_at))}</div>${owner?`<button class="s g" onclick="del('avisos','${a.id}')">Excluir</button>`:''}</div>`).join('')||'<p class="sub">Nenhum aviso.</p>';
+  app.innerHTML=h;if(keep.t&&$('#nt'))$('#nt').value=keep.t;if(keep.d&&$('#nd'))$('#nd').value=keep.d;if(keep.a&&$('#av'))$('#av').value=keep.a}
+const opts=()=>pessoas.filter(p=>p.role!=='dono').map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+function desc(r){return {diario:'Todos os dias',alterno:'Dia sim, dia não',manual:'Salva (sem repetir)'}[r.mode]||(r.mode==='semana'?(r.days||[]).map(i=>DIAS[i]).join(', '):'Padrão: '+(r.pat||[]).map(x=>x?'sim':'não').join(' '))}
+function form(){return `<div class="card"><input id="nt" placeholder="Ex.: Limpar banheiro" maxlength="120"><textarea id="nd" rows="2" placeholder="Detalhes (opcional)"></textarea>
+<select id="nto"><option value="">Para todos</option>${opts()}</select>
+<select id="nm" onchange="mchg()"><option value="unica">Só uma vez</option><option value="diario">Todos os dias</option><option value="alterno">Dia sim, dia não</option><option value="semana">Dias da semana</option><option value="padrao">Padrão personalizado</option><option value="manual">Só salvar (enviar quando quiser)</option></select>
+<input type="date" id="ndt" value="${today()}"><div id="ex"></div><button onclick="criar()">Criar</button></div>`}
+function mchg(){const m=$('#nm').value;$('#ndt').style.display=m==='manual'?'none':'';
+  $('#ex').innerHTML=m==='semana'?`<div class="row" style="margin-bottom:8px">${DIAS.map((n,i)=>`<label><input type="checkbox" class="wd" value="${i}" style="width:auto;margin:0"> ${n}</label>`).join('')}</div>`:m==='padrao'?'<input id="np" placeholder="Ex.: sim não não sim (repete a partir da data)">':''}
+async function criar(){const title=$('#nt').value.trim();if(!title)return;const m=$('#nm').value,to=$('#nto').value||null,descr=$('#nd').value.trim(),date=$('#ndt').value||today();let e;
+  if(m==='unica')({error:e}=await sb.from('tasks').insert({title,descr,to_user:to,date}));
+  else{const r={title,descr,to_user:to,mode:m,start:date};
+    if(m==='semana'){r.days=[...document.querySelectorAll('.wd:checked')].map(x=>+x.value);if(!r.days.length)return alert('Escolha ao menos um dia.')}
+    if(m==='padrao'){r.pat=$('#np').value.toLowerCase().split(/[\s,;-]+/).filter(Boolean).map(x=>/^(s|1|y)/.test(x));if(!r.pat.length)return alert('Escreva o padrão, ex.: sim não não sim')}
+    ({error:e}=await sb.from('rotinas').insert(r))}
+  if(e)return alert('Não foi possível criar.');tab=m==='manual'?'rotinas':'hoje';load()}
+async function enviar(id){const r=rotinas.find(x=>x.id===id);await sb.from('tasks').insert({title:r.title,descr:r.descr,to_user:r.to_user,date:today()});tab='hoje';load()}
+async function avisar(){const text=$('#av').value.trim();if(!text)return;const{error}=await sb.from('avisos').insert({text,to_user:$('#avto').value||null});if(error)return alert('Não foi possível enviar.');$('#av').value='';load()}
+async function del(t,id){await sb.from(t).delete().eq('id',id);load()}
+function card(t){const k=t.id||t.key;
+  return `<div class="card"><div class="row"><b style="flex:1">${esc(t.title)}</b><span class="tag ${t.done?'ok':''}">${t.done?'Concluída':'Pendente'}</span></div>
+  ${t.descr?`<div class="sub">${esc(t.descr)}</div>`:''}<div class="sub">Para: ${esc(who(t.to_user))}${t.done_by?' · Feita por: '+esc(who(t.done_by)):''}${t.date?' · '+esc(t.date.split('-').reverse().join('/')):''}</div>
+  ${t.done_at?`<div class="sub">✅ Concluída em ${esc(quando(t.done_at))}</div>`:''}
+  ${t.photo_path&&urls[t.photo_path]?`<img class="f" src="${esc(urls[t.photo_path])}" alt="Foto da limpeza">`:''}
+  ${!t.done&&!owner?`<input type="file" accept="image/*" capture="environment" id="f${k}"><button onclick="finish('${k}')">Concluir com foto</button>`:''}
+  ${owner&&t.id?`<div style="margin-top:8px"><button class="s g" onclick="del('tasks','${t.id}')">Excluir</button></div>`:''}</div>`}
+function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b),'image/jpeg',.7)};img.onerror=rej;img.src=u})}
+async function finish(k){const f=$('#f'+k)?.files[0];if(!f)return alert('Tire uma foto primeiro.');
+  const t=hoje().find(x=>(x.id||x.key)===k);if(!t)return;
+  try{const blob=await shrink(f),path=`${me}/${k}_${Date.now()}.jpg`;
+    let r=await sb.storage.from('fotos').upload(path,blob,{contentType:'image/jpeg'});if(r.error)throw r.error;
+    const up={done:true,photo_path:path,done_at:new Date().toISOString(),done_by:me};
+    r=t.id?await sb.from('tasks').update(up).eq('id',t.id):await sb.from('tasks').insert({title:t.title,descr:t.descr||'',to_user:t.to_user,date:t.date,rid:t.rid,...up});
+    if(r.error)throw r.error;load()}catch(e){alert('Não foi possível concluir. Tente de novo.')}}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+boot();
+</script></body></html>
