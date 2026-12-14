@@ -60,6 +60,8 @@ async function start(){
 async function load(){
   const[a,b,c,d]=await Promise.all([sb.from('profiles').select('*'),sb.from('tasks').select('*').order('created_at'),sb.from('rotinas').select('*'),sb.from('avisos').select('*').order('created_at',{ascending:false})]);
   pessoas=a.data||[];pessoas.forEach(p=>names[p.id]=p.name);prof=pessoas.find(p=>p.id===me);owner=prof?.role==='dono';
+  const er=a.error||b.error||c.error||d.error;
+  if(er||!prof){app.innerHTML=`<h1>Limpeza em Dia</h1><div class="card"><b>Não foi possível carregar</b><div class="sub">${esc(er?.message||'Perfil não encontrado. Rode o script do banco no Supabase.')}</div><div class="row"><button onclick="load()">Tentar de novo</button><button class="g" onclick="sb.auth.signOut()">Sair</button></div></div>`;return}
   tasks=b.data||[];rotinas=c.data||[];avisos=d.data||[];
   const miss=tasks.map(t=>t.photo_path).filter(p=>p&&!urls[p]);
   if(miss.length){const{data}=await sb.storage.from('fotos').createSignedUrls(miss,3600);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
