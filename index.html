@@ -18,13 +18,13 @@ button.g{background:transparent;color:var(--pri);border:1px solid var(--pri)}but
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 0 auto}
 .tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}.tabs button.on{background:var(--pri);color:#fff}
 .tag{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--bd);color:var(--mut)}.tag.ok{background:var(--ok);color:#fff}
-img.f{width:100%;border-radius:10px;margin-top:8px;max-height:320px;object-fit:cover}
+button:disabled{opacity:.45;cursor:not-allowed}.th{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block;margin-bottom:8px}img.f{width:100%;border-radius:10px;margin-top:8px;max-height:320px;object-fit:cover}
 #ban{position:sticky;top:8px;background:var(--pri);color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;display:none;z-index:5}
 </style></head><body><main id="app">Carregando…</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const sb=supabase.createClient('https://zqxopkcmtoislysqpdgh.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxeG9wa2NtdG9pc2x5c3FwZGdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjA1ODEsImV4cCI6MjExMjQzNjU4MX0.Z-XQZiylbE1Hbj1o2iJ32gVLSTQxcbqfYxZXHz_HYdA');
-let me,prof,owner=false,tasks=[],rotinas=[],pessoas=[],avisos=[],urls={},names={},tab='hoje',amode='in',ch=null;
+let me,prof,owner=false,tasks=[],rotinas=[],pessoas=[],avisos=[],urls={},names={},tab='hoje',amode='in',ch=null,msg='',picked={},thumbs={};
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Date().toLocaleDateString('sv'),utc=d=>{const[a,b,c]=d.split('-').map(Number);return Date.UTC(a,b-1,c)};
@@ -72,10 +72,13 @@ function hoje(){const d=today(),out=[];
     if(!t)out.push({virt:1,key:r.id,title:r.title,descr:r.descr,to_user:r.to_user,rid:r.id,date:d});else if(!t.done)out.push(t)});return out}
 function render(){
   if(!prof){app.innerHTML='Carregando…';return}
+  if(msg==='ok'){app.innerHTML=`<div class="card" style="text-align:center;margin-top:40px"><div style="font-size:52px">✅</div><h2>Foto enviada com sucesso!</h2><div class="sub">Tarefa concluída.</div><button onclick="msg='';render()">Continuar</button></div>`;return}
+  if(msg==='fim'){app.innerHTML=`<div class="card" style="text-align:center;margin-top:40px"><div style="font-size:52px">💚</div><h2>Obrigado pelo seu trabalho!</h2><div class="sub">Dia finalizado. Obrigado pelo capricho e pela dedicação hoje.</div><button onclick="msg='';render()">Voltar</button></div>`;return}
   const keep={t:$('#nt')?.value,d:$('#nd')?.value,a:$('#av')?.value};
   const tabs=owner?[['hoje','Hoje'],['nova','Nova tarefa'],['rotinas','Rotinas'],['avisar','Avisar'],['feitas','Concluídas']]:[['hoje','Hoje'],['avisos','Avisos'],['feitas','Concluídas']];
   let h=`<div id="ban"></div><h1><img class="logo" src="icon-192.png" alt=""> Limpeza em Dia</h1><div class="row sub"><span style="flex:1">${owner?'Painel do dono':'Olá, '+esc(prof.name)}</span><button class="s g" onclick="sb.auth.signOut()">Sair</button></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>`;
-  if(tab==='hoje'){const l=hoje();h+=`<h2>Hoje (${l.length})</h2>`+(l.map(card).join('')||'<p class="sub">Nada para hoje 🎉</p>')}
+  if(tab==='hoje'){const l=hoje();h+=`<h2>Hoje (${l.length})</h2>`+(l.map(card).join('')||'<p class="sub">Nada para hoje 🎉</p>');
+    if(!owner)h+=`<div class="card" style="text-align:center"><button ${l.length?'disabled':''} onclick="msg='fim';render()">Finalizar dia</button><div class="sub" style="margin:8px 0 0">${l.length?'Faltam '+l.length+' tarefa(s) para finalizar o dia.':'Tudo concluído! Pode finalizar o dia.'}</div></div>`}
   if(tab==='feitas')h+=tasks.filter(t=>t.done).sort((a,b)=>new Date(b.done_at)-new Date(a.done_at)).map(card).join('')||'<p class="sub">Ainda nada concluído.</p>';
   if(tab==='nova'&&owner)h+=form();
   if(tab==='rotinas'&&owner)h+=rotinas.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="sub">${esc(desc(r))} · Para: ${esc(who(r.to_user))}</div><div class="row">${r.mode==='manual'?`<button class="s" onclick="enviar('${r.id}')">Enviar hoje</button>`:''}<button class="s g" onclick="del('rotinas','${r.id}')">Excluir</button></div></div>`).join('')||'<p class="sub">Nenhuma rotina salva.</p>';
@@ -105,18 +108,20 @@ function card(t){const k=t.id||t.key;
   ${t.descr?`<div class="sub">${esc(t.descr)}</div>`:''}<div class="sub">Para: ${esc(who(t.to_user))}${t.done_by?' · Feita por: '+esc(who(t.done_by)):''}${t.date?' · '+esc(t.date.split('-').reverse().join('/')):''}</div>
   ${t.done_at?`<div class="sub">✅ Concluída em ${esc(quando(t.done_at))}</div>`:''}
   ${t.photo_path&&urls[t.photo_path]?`<img class="f" src="${esc(urls[t.photo_path])}" alt="Foto da limpeza">`:''}
-  ${!t.done&&!owner?`<input type="file" accept="image/*" capture="environment" id="f${k}"><button onclick="finish('${k}')">Concluir com foto</button>`:''}
+  ${!t.done&&!owner?`${picked[k]?`<img id="p${k}" class="th" src="${thumbs[k]}" alt="Prévia da foto">`:''}<input type="file" accept="image/*" capture="environment" id="f${k}" onchange="pick('${k}',this)"><button id="b${k}" onclick="finish('${k}')">Concluir com foto</button>`:''}
   ${owner&&t.id?`<div style="margin-top:8px"><button class="s g" onclick="del('tasks','${t.id}')">Excluir</button></div>`:''}</div>`}
 function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
   img.onload=()=>{const k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b),'image/jpeg',.7)};img.onerror=rej;img.src=u})}
-async function finish(k){const f=$('#f'+k)?.files[0];if(!f)return alert('Tire uma foto primeiro.');
+function pick(k,i){const f=i.files[0];if(!f)return;picked[k]=f;if(thumbs[k])URL.revokeObjectURL(thumbs[k]);thumbs[k]=URL.createObjectURL(f);
+  let im=document.getElementById('p'+k);if(!im){im=document.createElement('img');im.id='p'+k;im.className='th';im.alt='Prévia da foto';i.before(im)}im.src=thumbs[k]}
+async function finish(k){const f=picked[k];if(!f)return alert('Tire uma foto primeiro.');const bt=document.getElementById('b'+k);if(bt){bt.disabled=true;bt.textContent='Enviando…'}
   const t=hoje().find(x=>(x.id||x.key)===k);if(!t)return;
   try{const blob=await shrink(f),path=`${me}/${k}_${Date.now()}.jpg`;
     let r=await sb.storage.from('fotos').upload(path,blob,{contentType:'image/jpeg'});if(r.error)throw r.error;
     const up={done:true,photo_path:path,done_at:new Date().toISOString(),done_by:me};
     r=t.id?await sb.from('tasks').update(up).eq('id',t.id):await sb.from('tasks').insert({title:t.title,descr:t.descr||'',to_user:t.to_user,date:t.date,rid:t.rid,...up});
-    if(r.error)throw r.error;load()}catch(e){alert('Não foi possível concluir. Tente de novo.')}}
+    if(r.error)throw r.error;delete picked[k];msg='ok';await load()}catch(e){alert('Não foi possível concluir. Tente de novo.');render()}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 boot();
 </script></body></html>
