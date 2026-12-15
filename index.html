@@ -18,13 +18,13 @@ button.g{background:transparent;color:var(--pri);border:1px solid var(--pri)}but
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 0 auto}
 .tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}.tabs button.on{background:var(--pri);color:#fff}
 .tag{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--bd);color:var(--mut)}.tag.ok{background:var(--ok);color:#fff}
-button:disabled{opacity:.45;cursor:not-allowed}.th{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block;margin-bottom:8px}img.f{width:100%;border-radius:10px;margin-top:8px;max-height:320px;object-fit:cover}
+button:disabled{opacity:.45;cursor:not-allowed}.ths{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.ths>div{position:relative}.th{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}.x{position:absolute;top:3px;right:3px;padding:0 7px;font-size:12px;background:#000a;border-radius:50%}.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:8px}.gal img.f{margin:0;height:180px}img.f{width:100%;border-radius:10px;margin-top:8px;max-height:320px;object-fit:cover}
 #ban{position:sticky;top:8px;background:var(--pri);color:#fff;padding:10px 14px;border-radius:12px;margin-bottom:10px;display:none;z-index:5}
 </style></head><body><main id="app">Carregando…</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const sb=supabase.createClient('https://zqxopkcmtoislysqpdgh.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxeG9wa2NtdG9pc2x5c3FwZGdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjA1ODEsImV4cCI6MjExMjQzNjU4MX0.Z-XQZiylbE1Hbj1o2iJ32gVLSTQxcbqfYxZXHz_HYdA');
-let me,prof,owner=false,tasks=[],rotinas=[],pessoas=[],avisos=[],urls={},names={},tab='hoje',amode='in',ch=null,msg='',picked={},thumbs={};
+let me,prof,owner=false,tasks=[],rotinas=[],pessoas=[],avisos=[],urls={},names={},tab='hoje',amode='in',ch=null,msg='',picked={},thumbs={},lastN=1;
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Date().toLocaleDateString('sv'),utc=d=>{const[a,b,c]=d.split('-').map(Number);return Date.UTC(a,b-1,c)};
@@ -63,16 +63,16 @@ async function load(){
   const er=a.error||b.error||c.error||d.error;
   if(er||!prof){app.innerHTML=`<h1>Limpeza em Dia</h1><div class="card"><b>Não foi possível carregar</b><div class="sub">${esc(er?.message||'Perfil não encontrado. Rode o script do banco no Supabase.')}</div><div class="row"><button onclick="load()">Tentar de novo</button><button class="g" onclick="sb.auth.signOut()">Sair</button></div></div>`;return}
   tasks=b.data||[];rotinas=c.data||[];avisos=d.data||[];
-  const miss=tasks.map(t=>t.photo_path).filter(p=>p&&!urls[p]);
+  const miss=tasks.flatMap(t=>t.photo_paths||(t.photo_path?[t.photo_path]:[])).filter(p=>p&&!urls[p]);
   if(miss.length){const{data}=await sb.storage.from('fotos').createSignedUrls(miss,3600);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
   render()}
 function hoje(){const d=today(),out=[];
   tasks.filter(t=>!t.rid&&!t.done&&(!t.date||t.date<=d)).forEach(t=>out.push(t));
   rotinas.filter(r=>applies(r,d)).forEach(r=>{const t=tasks.find(x=>x.rid===r.id&&x.date===d);
-    if(!t)out.push({virt:1,key:r.id,title:r.title,descr:r.descr,to_user:r.to_user,rid:r.id,date:d});else if(!t.done)out.push(t)});return out}
+    if(!t)out.push({virt:1,key:r.id,title:r.title,descr:r.descr,to_user:r.to_user,rid:r.id,date:d,photos:r.photos});else if(!t.done)out.push(t)});return out}
 function render(){
   if(!prof){app.innerHTML='Carregando…';return}
-  if(msg==='ok'){app.innerHTML=`<div class="card" style="text-align:center;margin-top:40px"><div style="font-size:52px">✅</div><h2>Foto enviada com sucesso!</h2><div class="sub">Tarefa concluída.</div><button onclick="msg='';render()">Continuar</button></div>`;return}
+  if(msg==='ok'){app.innerHTML=`<div class="card" style="text-align:center;margin-top:40px"><div style="font-size:52px">✅</div><h2>${lastN>1?'Fotos enviadas':'Foto enviada'} com sucesso!</h2><div class="sub">Tarefa concluída.</div><button onclick="msg='';render()">Continuar</button></div>`;return}
   if(msg==='fim'){app.innerHTML=`<div class="card" style="text-align:center;margin-top:40px"><div style="font-size:52px">💚</div><h2>Obrigado pelo seu trabalho!</h2><div class="sub">Dia finalizado. Obrigado pelo capricho e pela dedicação hoje.</div><button onclick="msg='';render()">Voltar</button></div>`;return}
   const keep={t:$('#nt')?.value,d:$('#nd')?.value,a:$('#av')?.value};
   const tabs=owner?[['hoje','Hoje'],['nova','Nova tarefa'],['rotinas','Rotinas'],['avisar','Avisar'],['feitas','Concluídas']]:[['hoje','Hoje'],['avisos','Avisos'],['feitas','Concluídas']];
@@ -81,7 +81,7 @@ function render(){
     if(!owner)h+=`<div class="card" style="text-align:center"><button ${l.length?'disabled':''} onclick="msg='fim';render()">Finalizar dia</button><div class="sub" style="margin:8px 0 0">${l.length?'Faltam '+l.length+' tarefa(s) para finalizar o dia.':'Tudo concluído! Pode finalizar o dia.'}</div></div>`}
   if(tab==='feitas')h+=tasks.filter(t=>t.done).sort((a,b)=>new Date(b.done_at)-new Date(a.done_at)).map(card).join('')||'<p class="sub">Ainda nada concluído.</p>';
   if(tab==='nova'&&owner)h+=form();
-  if(tab==='rotinas'&&owner)h+=rotinas.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="sub">${esc(desc(r))} · Para: ${esc(who(r.to_user))}</div><div class="row">${r.mode==='manual'?`<button class="s" onclick="enviar('${r.id}')">Enviar hoje</button>`:''}<button class="s g" onclick="del('rotinas','${r.id}')">Excluir</button></div></div>`).join('')||'<p class="sub">Nenhuma rotina salva.</p>';
+  if(tab==='rotinas'&&owner)h+=rotinas.map(r=>`<div class="card"><b>${esc(r.title)}</b><div class="sub">${esc(desc(r))}${r.photos>1?' · '+r.photos+' fotos':''} · Para: ${esc(who(r.to_user))}</div><div class="row">${r.mode==='manual'?`<button class="s" onclick="enviar('${r.id}')">Enviar hoje</button>`:''}<button class="s g" onclick="del('rotinas','${r.id}')">Excluir</button></div></div>`).join('')||'<p class="sub">Nenhuma rotina salva.</p>';
   if(tab==='avisar'&&owner)h+=`<div class="card"><b>Enviar aviso</b><textarea id="av" rows="2" placeholder="Ex.: Hoje tem visita, caprichem na sala" maxlength="200"></textarea><select id="avto"><option value="">Para todos</option>${opts()}</select><button onclick="avisar()">Enviar aviso</button></div>`;
   if(tab==='avisar'||tab==='avisos')h+=avisos.map(a=>`<div class="card"><div>${esc(a.text)}</div><div class="sub">${owner?'Para: '+esc(who(a.to_user))+' · ':''}${esc(quando(a.created_at))}</div>${owner?`<button class="s g" onclick="del('avisos','${a.id}')">Excluir</button>`:''}</div>`).join('')||'<p class="sub">Nenhum aviso.</p>';
   app.innerHTML=h;if(keep.t&&$('#nt'))$('#nt').value=keep.t;if(keep.d&&$('#nd'))$('#nd').value=keep.d;if(keep.a&&$('#av'))$('#av').value=keep.a}
@@ -89,39 +89,46 @@ const opts=()=>pessoas.filter(p=>p.role!=='dono').map(p=>`<option value="${p.id}
 function desc(r){return {diario:'Todos os dias',alterno:'Dia sim, dia não',manual:'Salva (sem repetir)'}[r.mode]||(r.mode==='semana'?(r.days||[]).map(i=>DIAS[i]).join(', '):'Padrão: '+(r.pat||[]).map(x=>x?'sim':'não').join(' '))}
 function form(){return `<div class="card"><input id="nt" placeholder="Ex.: Limpar banheiro" maxlength="120"><textarea id="nd" rows="2" placeholder="Detalhes (opcional)"></textarea>
 <select id="nto"><option value="">Para todos</option>${opts()}</select>
+<select id="nph">${[1,2,3,4,5,6].map(n=>`<option value="${n}">${n} foto${n>1?'s':''} necessária${n>1?'s':''}</option>`).join('')}</select>
 <select id="nm" onchange="mchg()"><option value="unica">Só uma vez</option><option value="diario">Todos os dias</option><option value="alterno">Dia sim, dia não</option><option value="semana">Dias da semana</option><option value="padrao">Padrão personalizado</option><option value="manual">Só salvar (enviar quando quiser)</option></select>
 <input type="date" id="ndt" value="${today()}"><div id="ex"></div><button onclick="criar()">Criar</button></div>`}
 function mchg(){const m=$('#nm').value;$('#ndt').style.display=m==='manual'?'none':'';
   $('#ex').innerHTML=m==='semana'?`<div class="row" style="margin-bottom:8px">${DIAS.map((n,i)=>`<label><input type="checkbox" class="wd" value="${i}" style="width:auto;margin:0"> ${n}</label>`).join('')}</div>`:m==='padrao'?'<input id="np" placeholder="Ex.: sim não não sim (repete a partir da data)">':''}
-async function criar(){const title=$('#nt').value.trim();if(!title)return;const m=$('#nm').value,to=$('#nto').value||null,descr=$('#nd').value.trim(),date=$('#ndt').value||today();let e;
-  if(m==='unica')({error:e}=await sb.from('tasks').insert({title,descr,to_user:to,date}));
-  else{const r={title,descr,to_user:to,mode:m,start:date};
+async function criar(){const title=$('#nt').value.trim();if(!title)return;const m=$('#nm').value,to=$('#nto').value||null,descr=$('#nd').value.trim(),date=$('#ndt').value||today(),photos=+$('#nph').value||1;let e;
+  if(m==='unica')({error:e}=await sb.from('tasks').insert({title,descr,to_user:to,date,photos}));
+  else{const r={title,descr,to_user:to,mode:m,start:date,photos};
     if(m==='semana'){r.days=[...document.querySelectorAll('.wd:checked')].map(x=>+x.value);if(!r.days.length)return alert('Escolha ao menos um dia.')}
     if(m==='padrao'){r.pat=$('#np').value.toLowerCase().split(/[\s,;-]+/).filter(Boolean).map(x=>/^(s|1|y)/.test(x));if(!r.pat.length)return alert('Escreva o padrão, ex.: sim não não sim')}
     ({error:e}=await sb.from('rotinas').insert(r))}
   if(e)return alert('Não foi possível criar.');tab=m==='manual'?'rotinas':'hoje';load()}
-async function enviar(id){const r=rotinas.find(x=>x.id===id);await sb.from('tasks').insert({title:r.title,descr:r.descr,to_user:r.to_user,date:today()});tab='hoje';load()}
+async function enviar(id){const r=rotinas.find(x=>x.id===id);await sb.from('tasks').insert({title:r.title,descr:r.descr,to_user:r.to_user,date:today(),photos:r.photos||1});tab='hoje';load()}
 async function avisar(){const text=$('#av').value.trim();if(!text)return;const{error}=await sb.from('avisos').insert({text,to_user:$('#avto').value||null});if(error)return alert('Não foi possível enviar.');$('#av').value='';load()}
 async function del(t,id){await sb.from(t).delete().eq('id',id);load()}
 function card(t){const k=t.id||t.key;
   return `<div class="card"><div class="row"><b style="flex:1">${esc(t.title)}</b><span class="tag ${t.done?'ok':''}">${t.done?'Concluída':'Pendente'}</span></div>
-  ${t.descr?`<div class="sub">${esc(t.descr)}</div>`:''}<div class="sub">Para: ${esc(who(t.to_user))}${t.done_by?' · Feita por: '+esc(who(t.done_by)):''}${t.date?' · '+esc(t.date.split('-').reverse().join('/')):''}</div>
+  ${t.descr?`<div class="sub">${esc(t.descr)}</div>`:''}<div class="sub">Para: ${esc(who(t.to_user))}${need(t)>1?' · 📷 '+need(t)+' fotos':''}${t.done_by?' · Feita por: '+esc(who(t.done_by)):''}${t.date?' · '+esc(t.date.split('-').reverse().join('/')):''}</div>
   ${t.done_at?`<div class="sub">✅ Concluída em ${esc(quando(t.done_at))}</div>`:''}
-  ${t.photo_path&&urls[t.photo_path]?`<img class="f" src="${esc(urls[t.photo_path])}" alt="Foto da limpeza">`:''}
-  ${!t.done&&!owner?`${picked[k]?`<img id="p${k}" class="th" src="${thumbs[k]}" alt="Prévia da foto">`:''}<input type="file" accept="image/*" capture="environment" id="f${k}" onchange="pick('${k}',this)"><button id="b${k}" onclick="finish('${k}')">Concluir com foto</button>`:''}
+  ${(()=>{const ps=(t.photo_paths||(t.photo_path?[t.photo_path]:[])).filter(p=>urls[p]);return ps.length?`<div class="gal">${ps.map(p=>`<img class="f" src="${esc(urls[p])}" alt="Foto da limpeza">`).join('')}</div>`:''})()}
+  ${!t.done&&!owner?`<div class="ths" id="p${k}">${thumbsHtml(k)}</div><div class="sub" id="c${k}">Fotos: ${(picked[k]||[]).length} de ${need(t)}</div><input type="file" accept="image/*" capture="environment" id="f${k}" hidden onchange="pick('${k}',this,${need(t)})"><div class="row"><button class="g" onclick="document.getElementById('f${k}').click()">📷 Adicionar foto</button><button id="b${k}" ${(picked[k]||[]).length<need(t)?'disabled':''} onclick="finish('${k}')">Concluir com foto</button></div>`:''}
   ${owner&&t.id?`<div style="margin-top:8px"><button class="s g" onclick="del('tasks','${t.id}')">Excluir</button></div>`:''}</div>`}
 function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
   img.onload=()=>{const k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b),'image/jpeg',.7)};img.onerror=rej;img.src=u})}
-function pick(k,i){const f=i.files[0];if(!f)return;picked[k]=f;if(thumbs[k])URL.revokeObjectURL(thumbs[k]);thumbs[k]=URL.createObjectURL(f);
-  let im=document.getElementById('p'+k);if(!im){im=document.createElement('img');im.id='p'+k;im.className='th';im.alt='Prévia da foto';i.before(im)}im.src=thumbs[k]}
-async function finish(k){const f=picked[k];if(!f)return alert('Tire uma foto primeiro.');const bt=document.getElementById('b'+k);if(bt){bt.disabled=true;bt.textContent='Enviando…'}
-  const t=hoje().find(x=>(x.id||x.key)===k);if(!t)return;
-  try{const blob=await shrink(f),path=`${me}/${k}_${Date.now()}.jpg`;
-    let r=await sb.storage.from('fotos').upload(path,blob,{contentType:'image/jpeg'});if(r.error)throw r.error;
-    const up={done:true,photo_path:path,done_at:new Date().toISOString(),done_by:me};
-    r=t.id?await sb.from('tasks').update(up).eq('id',t.id):await sb.from('tasks').insert({title:t.title,descr:t.descr||'',to_user:t.to_user,date:t.date,rid:t.rid,...up});
-    if(r.error)throw r.error;delete picked[k];msg='ok';await load()}catch(e){alert('Não foi possível concluir. Tente de novo.');render()}}
+const need=t=>t.photos||1;
+function thumbsHtml(k){return (picked[k]||[]).map((f,i)=>`<div><img class="th" src="${thumbs[k][i]}" alt="Prévia"><button class="s x" onclick="rm('${k}',${i})">✕</button></div>`).join('')}
+function paint(k,n){const c=document.getElementById('p'+k);if(c)c.innerHTML=thumbsHtml(k);const m=(picked[k]||[]).length,e=document.getElementById('c'+k);if(e)e.textContent='Fotos: '+m+' de '+n;const bt=document.getElementById('b'+k);if(bt)bt.disabled=m<n}
+function pick(k,i,n){const f=i.files[0];i.value='';if(!f)return;picked[k]=picked[k]||[];thumbs[k]=thumbs[k]||[];if(picked[k].length>=6)return alert('Máximo de 6 fotos.');picked[k].push(f);thumbs[k].push(URL.createObjectURL(f));paint(k,n)}
+function rm(k,i){const t=hoje().find(x=>(x.id||x.key)===k);URL.revokeObjectURL(thumbs[k][i]);picked[k].splice(i,1);thumbs[k].splice(i,1);paint(k,t?need(t):1)}
+async function finish(k){const fs=picked[k]||[],t=hoje().find(x=>(x.id||x.key)===k);if(!t)return;
+  if(fs.length<need(t))return alert('Faltam fotos: tire '+need(t)+' no total.');
+  const bt=document.getElementById('b'+k);if(bt){bt.disabled=true;bt.textContent='Enviando…'}
+  try{const paths=[];
+    for(const blob0 of fs){const blob=await shrink(blob0),path=`${me}/${k}_${Date.now()}_${paths.length}.jpg`;
+      const u=await sb.storage.from('fotos').upload(path,blob,{contentType:'image/jpeg'});if(u.error)throw u.error;paths.push(path)}
+    const up={done:true,photo_path:paths[0],photo_paths:paths,done_at:new Date().toISOString(),done_by:me};
+    const r=t.id?await sb.from('tasks').update(up).eq('id',t.id):await sb.from('tasks').insert({title:t.title,descr:t.descr||'',to_user:t.to_user,date:t.date,rid:t.rid,photos:need(t),...up});
+    if(r.error)throw r.error;thumbs[k]?.forEach(u=>URL.revokeObjectURL(u));delete picked[k];delete thumbs[k];lastN=paths.length;msg='ok';await load()}
+  catch(e){alert('Não foi possível concluir. Tente de novo.');render()}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 boot();
 </script></body></html>
